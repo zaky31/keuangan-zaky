@@ -20,7 +20,40 @@ let state = {
 
 const rp = (num) => 'Rp' + (Number(num) || 0).toLocaleString('id-ID');
 
-// Inisialisasi
+// --- HELPER BOX DIALOG INFORMASI CRUD ---
+function showStatusDialog(type, title, message) {
+  const dialog = document.getElementById('statusDialog');
+  const spinner = document.getElementById('statusSpinner');
+  const icon = document.getElementById('statusIcon');
+  const btnOk = document.getElementById('btnStatusOk');
+
+  document.getElementById('statusDialogTitle').textContent = title;
+  document.getElementById('statusDialogMsg').textContent = message;
+
+  spinner.classList.add('hidden');
+  icon.classList.add('hidden');
+  btnOk.classList.add('hidden');
+
+  if (type === 'loading') {
+    spinner.classList.remove('hidden');
+  } else if (type === 'success') {
+    icon.textContent = '✓';
+    icon.className = 'status-icon success';
+    btnOk.classList.remove('hidden');
+  } else if (type === 'error') {
+    icon.textContent = '✕';
+    icon.className = 'status-icon error';
+    btnOk.classList.remove('hidden');
+  }
+
+  dialog.classList.remove('hidden');
+}
+
+window.closeStatusDialog = () => {
+  document.getElementById('statusDialog').classList.add('hidden');
+};
+
+// --- INISIALISASI ---
 document.addEventListener('DOMContentLoaded', () => {
   const now = new Date();
   const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -40,10 +73,18 @@ function setupEvents() {
   // PIN Form
   document.getElementById('pinForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const btn = document.getElementById('btnPinSubmit');
+    btn.disabled = true;
+    btn.textContent = 'Memeriksa PIN...';
     state.pin = document.getElementById('pinInput').value.trim();
+
     const ok = await fetchData();
+    btn.disabled = false;
+    btn.textContent = 'Buka Dashboard';
+
     if (ok) {
       localStorage.setItem('zk_pin', state.pin);
+      document.getElementById('pinError').classList.add('hidden');
       unlockApp();
     } else {
       document.getElementById('pinError').classList.remove('hidden');
@@ -62,8 +103,8 @@ function setupEvents() {
   document.getElementById('filterAlokasi').addEventListener('change', renderTransaksi);
 
   // Sync & Logout
-  document.getElementById('btnSyncDesktop').addEventListener('click', fetchData);
-  document.getElementById('btnSyncMobile').addEventListener('click', fetchData);
+  document.getElementById('btnSyncDesktop').addEventListener('click', () => fetchData(true));
+  document.getElementById('btnSyncMobile').addEventListener('click', () => fetchData(true));
   document.getElementById('btnLogout').addEventListener('click', () => {
     localStorage.removeItem('zk_pin');
     location.reload();
@@ -74,7 +115,7 @@ function setupEvents() {
   document.getElementById('btnFabMobile').addEventListener('click', () => openTrxModal());
   document.getElementById('btnOpenBudgetModal').addEventListener('click', () => openBudgetModal());
 
-  // Sembunyikan dropdown alokasi jika jenis arus = Kredit
+  // Sembunyikan dropdown alokasi jika jenis arus = kredit
   document.getElementById('trxArus').addEventListener('change', toggleAlokasiField);
 
   // Submit Forms
@@ -97,13 +138,17 @@ function loadFromCache() {
   }
 }
 
-async function fetchData() {
+async function fetchData(showManualDialog = false) {
   setSyncStatus('Menyinkronkan...', '#d97706');
+  if (showManualDialog) {
+    showStatusDialog('loading', 'Menyinkronkan Data...', 'Mengambil data terbaru dari Google Spreadsheet...');
+  }
   try {
     const res = await fetch(`${API_URL}?pin=${encodeURIComponent(state.pin)}`);
     const json = await res.json();
     if (json.status !== 'success') {
       setSyncStatus('Gagal autentikasi', '#dc2626');
+      if (showManualDialog) showStatusDialog('error', 'Gagal Sinkronisasi', json.message || 'PIN tidak valid.');
       return false;
     }
     state.transaksi = json.data.transaksi || [];
@@ -111,26 +156,40 @@ async function fetchData() {
     localStorage.setItem('zk_cache', JSON.stringify(json.data));
     renderAll();
     setSyncStatus('Tersinkron', '#059669');
+    if (showManualDialog) {
+      showStatusDialog('success', 'Data Tersinkron', 'Seluruh data Transaksi dan Budget berhasil diperbarui.');
+    }
     return true;
   } catch (err) {
     setSyncStatus('Offline (Mode Cache)', '#d97706');
+    if (showManualDialog) showStatusDialog('error', 'Koneksi Terputus', 'Gagal terhubung ke server Apps Script.');
     return false;
   }
 }
 
-async function postAction(payload) {
-  setSyncStatus('Menyimpan...', '#d97706');
-  // Menggunakan text/plain agar bebas dari CORS preflight di Apps Script
-  const res = await fetch(API_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ ...payload, pin: state.pin })
-  });
-  const json = await res.json();
-  if (json.status !== 'success') {
-    throw new Error(json.message || 'Gagal menyimpan');
+async function postAction(payload, loadingTitle, loadingMsg) {
+  setSyncStatus('Memproses...', '#d97706');
+  showStatusDialog('loading', loadingTitle, loadingMsg);
+
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ ...payload, pin: state.pin })
+    });
+    const json = await res.json();
+    if (json.status !== 'success') {
+      throw new Error(json.message || 'Terjadi kesalahan saat memproses data.');
+    }
+
+    await fetchData(false);
+    showStatusDialog('success', 'Berhasil!', json.message || 'Perubahan berhasil disimpan ke Spreadsheet.');
+    return true;
+  } catch (err) {
+    setSyncStatus('Gagal memproses', '#dc2626');
+    showStatusDialog('error', 'Gagal Memproses', err.message);
+    return false;
   }
-  await fetchData();
 }
 
 function setSyncStatus(text, color) {
@@ -165,7 +224,8 @@ function renderAll() {
 function getActiveAlokasiList() {
   const periode = document.getElementById('filterPeriode').value;
   const fromBudget = state.budget.filter(b => b.periode === periode).map(b => b.alokasi);
-  return [...new Set([...DEFAULT_ALOKASI, ...fromBudget])];
+  const fromTrx = state.transaksi.map(t => t.alokasi).filter(a => a && a !== '-');
+  return [...new Set([...DEFAULT_ALOKASI, ...fromBudget, ...fromTrx])];
 }
 
 function populateAlokasiDropdowns() {
@@ -183,12 +243,12 @@ function renderDashboard() {
   const trxBulan = state.transaksi.filter(t => String(t.tanggal_transaksi).startsWith(periode));
   const bdgBulan = state.budget.filter(b => b.periode === periode);
 
-  const totalKredit = trxBulan.filter(t => t.jenis_arus === 'Kredit').reduce((s, t) => s + t.total, 0);
-  const totalDebit = trxBulan.filter(t => t.jenis_arus === 'Debit').reduce((s, t) => s + t.total, 0);
+  const totalKredit = trxBulan.filter(t => t.jenis_arus === 'kredit').reduce((s, t) => s + t.total, 0);
+  const totalDebit = trxBulan.filter(t => t.jenis_arus === 'debit').reduce((s, t) => s + t.total, 0);
 
   const totalBudgetAll = bdgBulan.reduce((s, b) => s + b.total_anggaran, 0);
-  const budgetBelanja = bdgBulan.filter(b => b.jenis_pos !== 'Tabungan').reduce((s, b) => s + b.total_anggaran, 0);
-  const targetTabungan = bdgBulan.filter(b => b.jenis_pos === 'Tabungan').reduce((s, b) => s + b.total_anggaran, 0);
+  const budgetBelanja = bdgBulan.filter(b => b.jenis_pos.toLowerCase() !== 'tabungan').reduce((s, b) => s + b.total_anggaran, 0);
+  const targetTabungan = bdgBulan.filter(b => b.jenis_pos.toLowerCase() === 'tabungan').reduce((s, b) => s + b.total_anggaran, 0);
 
   const unallocated = totalKredit - totalBudgetAll;
   const sisaBelanja = budgetBelanja - totalDebit;
@@ -210,9 +270,11 @@ function renderDashboard() {
   // Saldo Metode Pembayaran (Kumulatif semua waktu)
   const metodeList = ['Tunai', 'Transfer', 'Qris', 'Gopay'];
   const walletHtml = metodeList.map(m => {
-    const masuk = state.transaksi.filter(t => t.metode_pembayaran === m && t.jenis_arus === 'Kredit')
+    const masuk = state.transaksi
+      .filter(t => t.metode_pembayaran.toLowerCase() === m.toLowerCase() && t.jenis_arus === 'kredit')
       .reduce((s, t) => s + t.total, 0);
-    const keluar = state.transaksi.filter(t => t.metode_pembayaran === m && t.jenis_arus === 'Debit')
+    const keluar = state.transaksi
+      .filter(t => t.metode_pembayaran.toLowerCase() === m.toLowerCase() && t.jenis_arus === 'debit')
       .reduce((s, t) => s + t.total, 0);
     return `
       <div class="wallet-item">
@@ -230,7 +292,7 @@ function renderDashboard() {
   } else {
     progContainer.innerHTML = bdgBulan.map(b => {
       const terpakai = trxBulan
-        .filter(t => t.jenis_arus === 'Debit' && t.alokasi.toLowerCase() === b.alokasi.toLowerCase())
+        .filter(t => t.jenis_arus === 'debit' && t.alokasi.toLowerCase() === b.alokasi.toLowerCase())
         .reduce((s, t) => s + t.total, 0);
       const pct = b.total_anggaran > 0 ? Math.min(100, Math.round((terpakai / b.total_anggaran) * 100)) : 0;
       const color = pct > 90 ? '#dc2626' : pct > 75 ? '#d97706' : '#059669';
@@ -252,7 +314,7 @@ function renderDashboard() {
 }
 
 function renderChart(trxBulan) {
-  const debitList = trxBulan.filter(t => t.jenis_arus === 'Debit');
+  const debitList = trxBulan.filter(t => t.jenis_arus === 'debit');
   const grouped = {};
   debitList.forEach(t => {
     grouped[t.alokasi] = (grouped[t.alokasi] || 0) + t.total;
@@ -290,16 +352,20 @@ function renderTransaksi() {
   const filtered = state.transaksi
     .filter(t => String(t.tanggal_transaksi).startsWith(periode))
     .filter(t => fArus === 'ALL' || t.jenis_arus === fArus)
-    .filter(t => fAlok === 'ALL' || t.alokasi === fAlok)
-    .filter(t => String(t.kebutuhan).toLowerCase().includes(q))
-    .sort((a, b) => b.tanggal_transaksi.localeCompare(a.tanggal_transaksi));
+    .filter(t => fAlok === 'ALL' || t.alokasi.toLowerCase() === fAlok.toLowerCase())
+    .filter(t =>
+      String(t.kebutuhan).toLowerCase().includes(q) ||
+      String(t.id_transaksi).toLowerCase().includes(q)
+    )
+    .sort((a, b) => b.tanggal_transaksi.localeCompare(a.tanggal_transaksi) || b.id_transaksi.localeCompare(a.id_transaksi));
 
   // Render Tabel Desktop/Tablet
   const tbody = document.getElementById('trxTableBody');
   tbody.innerHTML = filtered.map(t => {
-    const badgeClass = t.jenis_arus === 'Kredit' ? 'badge-kredit' : t.jenis_arus === 'Mutasi' ? 'badge-mutasi' : 'badge-debit';
+    const badgeClass = t.jenis_arus === 'kredit' ? 'badge-kredit' : t.jenis_arus === 'mutasi' ? 'badge-mutasi' : 'badge-debit';
     return `
       <tr>
+        <td><span class="id-tag">${t.id_transaksi}</span></td>
         <td>${t.tanggal_transaksi}</td>
         <td><strong>${t.kebutuhan}</strong></td>
         <td>${t.alokasi}</td>
@@ -312,17 +378,17 @@ function renderTransaksi() {
         </td>
       </tr>
     `;
-  }).join('') || '<tr><td colspan="7" class="text-center muted-text">Tidak ada transaksi ditemukan.</td></tr>';
+  }).join('') || '<tr><td colspan="8" class="text-center muted-text">Tidak ada transaksi ditemukan.</td></tr>';
 
   // Render Card List Mobile
   const mobileList = document.getElementById('trxMobileList');
   mobileList.innerHTML = filtered.map(t => {
-    const colorClass = t.jenis_arus === 'Kredit' ? 'text-green' : 'text-red';
-    const prefix = t.jenis_arus === 'Kredit' ? '+' : '-';
+    const colorClass = t.jenis_arus === 'kredit' ? 'text-green' : 'text-red';
+    const prefix = t.jenis_arus === 'kredit' ? '+' : '-';
     return `
       <div class="trx-mobile-card">
         <div>
-          <strong>${t.kebutuhan}</strong>
+          <span class="id-tag">${t.id_transaksi}</span> <strong>${t.kebutuhan}</strong>
           <div class="trx-mobile-meta">${t.tanggal_transaksi} • ${t.alokasi} • ${t.metode_pembayaran}</div>
         </div>
         <div class="text-right">
@@ -342,7 +408,7 @@ function renderBudget() {
   document.getElementById('budgetPeriodeLabel').textContent = periode;
 
   const bdgBulan = state.budget.filter(b => b.periode === periode);
-  const trxBulan = state.transaksi.filter(t => String(t.tanggal_transaksi).startsWith(periode) && t.jenis_arus === 'Debit');
+  const trxBulan = state.transaksi.filter(t => String(t.tanggal_transaksi).startsWith(periode) && t.jenis_arus === 'debit');
 
   const tbody = document.getElementById('budgetTableBody');
   tbody.innerHTML = bdgBulan.map(b => {
@@ -352,6 +418,7 @@ function renderBudget() {
     const sisa = b.total_anggaran - terpakai;
     return `
       <tr>
+        <td><span class="id-tag">${b.id_budget}</span></td>
         <td><strong>${b.alokasi}</strong></td>
         <td>${b.jenis_pos}</td>
         <td class="text-right">${rp(b.total_anggaran)}</td>
@@ -363,19 +430,19 @@ function renderBudget() {
         </td>
       </tr>
     `;
-  }).join('') || '<tr><td colspan="6" class="text-center muted-text">Belum ada pos anggaran bulan ini.</td></tr>';
+  }).join('') || '<tr><td colspan="7" class="text-center muted-text">Belum ada pos anggaran bulan ini.</td></tr>';
 }
 
-// CRUD Handlers Transaksi
+// --- CRUD HANDLERS TRANSAKSI ---
 function toggleAlokasiField() {
   const arus = document.getElementById('trxArus').value;
-  document.getElementById('groupAlokasi').style.display = arus === 'Kredit' ? 'none' : 'flex';
+  document.getElementById('groupAlokasi').style.display = arus === 'kredit' ? 'none' : 'flex';
 }
 
 function openTrxModal(item = null) {
-  document.getElementById('trxModalTitle').textContent = item ? 'Edit Transaksi' : 'Catat Transaksi';
+  document.getElementById('trxModalTitle').textContent = item ? `Edit Transaksi (${item.id_transaksi})` : 'Catat Transaksi Baru';
   document.getElementById('trxId').value = item ? item.id_transaksi : '';
-  document.getElementById('trxArus').value = item ? item.jenis_arus : 'Debit';
+  document.getElementById('trxArus').value = item ? item.jenis_arus : 'debit';
   document.getElementById('trxTanggal').value = item ? item.tanggal_transaksi : new Date().toISOString().split('T')[0];
   document.getElementById('trxKebutuhan').value = item ? item.kebutuhan : '';
   if (item && item.alokasi !== '-') document.getElementById('trxAlokasi').value = item.alokasi;
@@ -391,18 +458,19 @@ window.editTransaksi = (id) => {
 };
 
 window.deleteTransaksi = async (id) => {
-  if (!confirm('Hapus transaksi ini secara permanen?')) return;
-  try {
-    await postAction({ action: 'deleteTransaksi', id });
-  } catch (err) {
-    alert(err.message);
-  }
+  if (!confirm(`Hapus transaksi ${id} secara permanen dari Spreadsheet?`)) return;
+  await postAction(
+    { action: 'deleteTransaksi', id },
+    'Menghapus Transaksi...',
+    `Sedang menghapus data ${id} dari Spreadsheet...`
+  );
 };
 
 async function handleSaveTransaksi(e) {
   e.preventDefault();
   const btn = document.getElementById('btnSaveTrx');
   btn.disabled = true;
+
   const id = document.getElementById('trxId').value;
   const data = {
     id_transaksi: id,
@@ -413,20 +481,20 @@ async function handleSaveTransaksi(e) {
     metode_pembayaran: document.getElementById('trxMetode').value,
     total: Number(document.getElementById('trxTotal').value)
   };
-  try {
-    await postAction({ action: id ? 'updateTransaksi' : 'createTransaksi', data });
-    closeModal('trxModal');
-  } catch (err) {
-    alert(err.message);
-  } finally {
-    btn.disabled = false;
-  }
+
+  closeModal('trxModal');
+  await postAction(
+    { action: id ? 'updateTransaksi' : 'createTransaksi', data },
+    id ? 'Memperbarui Transaksi...' : 'Menyimpan Transaksi...',
+    id ? `Sedang memperbarui ${id} ke Spreadsheet...` : 'Sedang menyimpan transaksi baru ke Spreadsheet...'
+  );
+  btn.disabled = false;
 }
 
-// CRUD Handlers Budget
+// --- CRUD HANDLERS BUDGET ---
 function openBudgetModal(item = null) {
   const periode = document.getElementById('filterPeriode').value;
-  document.getElementById('budgetModalTitle').textContent = item ? 'Edit Pos Budget' : 'Tambah Pos Budget';
+  document.getElementById('budgetModalTitle').textContent = item ? `Edit Pos Budget (${item.id_budget})` : 'Tambah Pos Budget';
   document.getElementById('budgetId').value = item ? item.id_budget : '';
   document.getElementById('budgetPeriode').value = item ? item.periode : periode;
   document.getElementById('budgetJenis').value = item ? item.jenis_pos : 'Belanja';
@@ -441,18 +509,19 @@ window.editBudget = (id) => {
 };
 
 window.deleteBudget = async (id) => {
-  if (!confirm('Hapus pos anggaran ini?')) return;
-  try {
-    await postAction({ action: 'deleteBudget', id });
-  } catch (err) {
-    alert(err.message);
-  }
+  if (!confirm(`Hapus pos anggaran ${id}?`)) return;
+  await postAction(
+    { action: 'deleteBudget', id },
+    'Menghapus Pos Budget...',
+    `Sedang menghapus ${id} dari Spreadsheet...`
+  );
 };
 
 async function handleSaveBudget(e) {
   e.preventDefault();
   const btn = document.getElementById('btnSaveBudget');
   btn.disabled = true;
+
   const id = document.getElementById('budgetId').value;
   const data = {
     id_budget: id,
@@ -461,14 +530,14 @@ async function handleSaveBudget(e) {
     alokasi: document.getElementById('budgetAlokasi').value.trim(),
     total_anggaran: Number(document.getElementById('budgetTotal').value)
   };
-  try {
-    await postAction({ action: id ? 'updateBudget' : 'createBudget', data });
-    closeModal('budgetModal');
-  } catch (err) {
-    alert(err.message);
-  } finally {
-    btn.disabled = false;
-  }
+
+  closeModal('budgetModal');
+  await postAction(
+    { action: id ? 'updateBudget' : 'createBudget', data },
+    id ? 'Memperbarui Budget...' : 'Menyimpan Budget...',
+    id ? `Sedang memperbarui pos ${data.alokasi}...` : `Sedang menambahkan pos ${data.alokasi} ke Spreadsheet...`
+  );
+  btn.disabled = false;
 }
 
 window.closeModal = (id) => {
