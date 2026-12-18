@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Keuangan Zaky — Cashflow & Budget</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <!-- Layar Login PIN -->
+  <div id="pinOverlay" class="pin-overlay">
+    <div class="pin-card">
+      <div class="brand-badge">ZK</div>
+      <h2>Pencatatan Keuangan</h2>
+      <p>Masukkan PIN akses untuk memuat data dari Spreadsheet</p>
+      <form id="pinForm">
+        <input type="password" id="pinInput" inputmode="numeric" maxlength="10" placeholder="••••••" required />
+        <button type="submit" class="btn-primary w-full">Buka Dashboard</button>
+      </form>
+      <p id="pinError" class="error-text hidden">PIN salah atau gagal terhubung ke server.</p>
+    </div>
+  </div>
+
+  <!-- Layout Utama -->
+  <div id="appShell" class="app-shell hidden">
+    <!-- Sidebar Desktop -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand-badge">ZK</div>
+        <div>
+          <h1>Keuangan Zaky</h1>
+          <span class="sub-brand">Zero-Based Ledger</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-view="dashboard">
+          <span class="nav-icon">📊</span> Dashboard
+        </button>
+        <button class="nav-item" data-view="transaksi">
+          <span class="nav-icon">📒</span> Buku Kas (CRUD)
+        </button>
+        <button class="nav-item" data-view="budget">
+          <span class="nav-icon"> envelopes</span> Atur Alokasi Budget
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button id="btnSyncDesktop" class="btn-outline w-full">↻ Sinkronkan Data</button>
+        <button id="btnLogout" class="btn-ghost w-full">Kunci Sesi</button>
+      </div>
+    </aside>
+
+    <!-- Konten Utama -->
+    <main class="main-content">
+      <!-- Topbar -->
+      <header class="topbar">
+        <div>
+          <h2 id="pageTitle">Dashboard Keuangan</h2>
+          <span id="syncStatus" class="sync-badge">Tersinkron</span>
+        </div>
+
+        <div class="topbar-actions">
+          <input type="month" id="filterPeriode" class="input-control" />
+          <button id="btnSyncMobile" class="btn-icon-only mobile-only" title="Sinkronkan">↻</button>
+          <button id="btnOpenTrxModal" class="btn-primary desktop-tablet-only">+ Catat Transaksi</button>
+        </div>
+      </header>
+
+      <!-- VIEW 1: DASHBOARD -->
+      <section id="view-dashboard" class="view-section active">
+        <!-- 4 KPI Utama -->
+        <div class="kpi-grid">
+          <div class="card kpi-card">
+            <span class="kpi-label">Dana Masuk (Kredit)</span>
+            <strong id="kpiKredit" class="kpi-value text-green">Rp0</strong>
+            <small class="kpi-hint">Sumber plafon bulan ini</small>
+          </div>
+          <div class="card kpi-card">
+            <span class="kpi-label">Belum Teralokasi</span>
+            <strong id="kpiUnallocated" class="kpi-value">Rp0</strong>
+            <small id="kpiUnallocatedHint" class="kpi-hint">Kredit - Total Budget</small>
+          </div>
+          <div class="card kpi-card">
+            <span class="kpi-label">Pengeluaran (Debit)</span>
+            <strong id="kpiDebit" class="kpi-value text-red">Rp0</strong>
+            <small class="kpi-hint">Realisasi belanja berjalan</small>
+          </div>
+          <div class="card kpi-card">
+            <span class="kpi-label">Sisa Anggaran Belanja</span>
+            <strong id="kpiSisaBudget" class="kpi-value">Rp0</strong>
+            <small id="kpiTabunganHint" class="kpi-hint">Target Tabungan: Rp0</small>
+          </div>
+        </div>
+
+        <!-- Saldo per Metode Pembayaran -->
+        <div class="card">
+          <div class="card-header">
+            <h3>Saldo Riil per Metode Pembayaran</h3>
+            <span class="muted-text">Akumulasi keseluruhan (Kredit - Debit)</span>
+          </div>
+          <div id="walletGrid" class="wallet-grid"></div>
+        </div>
+
+        <!-- 2 Kolom: Progress Pos Alokasi & Grafik -->
+        <div class="dashboard-split">
+          <div class="card">
+            <div class="card-header">
+              <h3>Kontrol Amplop Alokasi</h3>
+              <button class="btn-link" onclick="switchView('budget')">Atur Pos →</button>
+            </div>
+            <div id="budgetProgressList" class="progress-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>Proporsi Pengeluaran</h3>
+              <span class="muted-text">Berdasarkan pos alokasi</span>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="expenseChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: BUKU KAS (CRUD TRANSAKSI) -->
+      <section id="view-transaksi" class="view-section">
+        <div class="card">
+          <div class="filter-bar">
+            <input type="text" id="searchTrx" class="input-control" placeholder="Cari kebutuhan (misal: bensin, listrik)..." />
+            <select id="filterArus" class="input-control">
+              <option value="ALL">Semua Arus</option>
+              <option value="Debit">Debit (Keluar)</option>
+              <option value="Kredit">Kredit (Masuk)</option>
+              <option value="Mutasi">Mutasi</option>
+            </select>
+            <select id="filterAlokasi" class="input-control">
+              <option value="ALL">Semua Pos Alokasi</option>
+            </select>
+          </div>
+
+          <!-- Tabel Desktop/Tablet -->
+          <div class="table-responsive desktop-tablet-only">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Tanggal</th>
+                  <th>Kebutuhan</th>
+                  <th>Pos Alokasi</th>
+                  <th>Metode</th>
+                  <th>Arus</th>
+                  <th class="text-right">Nominal</th>
+                  <th class="text-center">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="trxTableBody"></tbody>
+            </table>
+          </div>
+
+          <!-- Card List Mobile -->
+          <div id="trxMobileList" class="mobile-card-list mobile-only"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: ATUR ALOKASI BUDGET -->
+      <section id="view-budget" class="view-section">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Alokasi Amplop Periode <span id="budgetPeriodeLabel"></span></h3>
+              <p class="muted-text">Bagikan total dana Kredit ke pos belanja & tabungan.</p>
+            </div>
+            <button id="btnOpenBudgetModal" class="btn-primary">+ Tambah Pos</button>
+          </div>
+
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Pos Alokasi</th>
+                  <th>Jenis Pos</th>
+                  <th class="text-right">Anggaran</th>
+                  <th class="text-right">Terpakai</th>
+                  <th class="text-right">Sisa</th>
+                  <th class="text-center">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="budgetTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation Mobile + Floating Action Button -->
+    <nav class="bottom-nav mobile-only">
+      <button class="bottom-item active" data-view="dashboard">
+        <span>📊</span>
+        <small>Dashboard</small>
+      </button>
+      <button id="btnFabMobile" class="fab-btn">+</button>
+      <button class="bottom-item" data-view="transaksi">
+        <span>📒</span>
+        <small>Riwayat</small>
+      </button>
+      <button class="bottom-item" data-view="budget">
+        <span>🎯</span>
+        <small>Budget</small>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL TAMBAH / EDIT TRANSAKSI -->
+  <div id="trxModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="trxModalTitle">Catat Transaksi</h3>
+        <button class="btn-close" onclick="closeModal('trxModal')">✕</button>
+      </div>
+      <form id="trxForm" class="form-stack">
+        <input type="hidden" id="trxId" />
+        <div class="form-row">
+          <div class="form-group">
+            <label>Jenis Arus</label>
+            <select id="trxArus" class="input-control" required>
+              <option value="Debit">Debit (Pengeluaran)</option>
+              <option value="Kredit">Kredit (Pemasukan)</option>
+              <option value="Mutasi">Mutasi Saldo</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Tanggal Transaksi</label>
+            <input type="date" id="trxTanggal" class="input-control" required />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Kebutuhan / Keterangan</label>
+          <input type="text" id="trxKebutuhan" class="input-control" placeholder="Contoh: Gaji Bulanan / Belanja Sayur" required />
+        </div>
+
+        <div class="form-row">
+          <div class="form-group" id="groupAlokasi">
+            <label>Pos Alokasi</label>
+            <select id="trxAlokasi" class="input-control"></select>
+          </div>
+          <div class="form-group">
+            <label>Metode Pembayaran</label>
+            <select id="trxMetode" class="input-control" required>
+              <option value="Tunai">Tunai</option>
+              <option value="Transfer">Transfer</option>
+              <option value="Qris">Qris</option>
+              <option value="Gopay">Gopay</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Nominal (Rp)</label>
+          <input type="number" id="trxTotal" class="input-control" min="1" step="1" placeholder="50000" required />
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-ghost" onclick="closeModal('trxModal')">Batal</button>
+          <button type="submit" id="btnSaveTrx" class="btn-primary">Simpan Transaksi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL TAMBAH / EDIT BUDGET -->
+  <div id="budgetModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="budgetModalTitle">Tambah Pos Budget</h3>
+        <button class="btn-close" onclick="closeModal('budgetModal')">✕</button>
+      </div>
+      <form id="budgetForm" class="form-stack">
+        <input type="hidden" id="budgetId" />
+        <div class="form-row">
+          <div class="form-group">
+            <label>Periode Bulan</label>
+            <input type="month" id="budgetPeriode" class="input-control" required />
+          </div>
+          <div class="form-group">
+            <label>Jenis Pos</label>
+            <select id="budgetJenis" class="input-control" required>
+              <option value="Belanja">Belanja (Limit Harian/Bulanan)</option>
+              <option value="Tabungan">Tabungan (Target Diamankan)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Nama Pos Alokasi</label>
+          <input type="text" id="budgetAlokasi" list="listAlokasiBaku" class="input-control" placeholder="Contoh: Konsumsi sehari-hari" required />
+          <datalist id="listAlokasiBaku">
+            <option value="Konsumsi sehari-hari"></option>
+            <option value="Transportasi"></option>
+            <option value="Tagihan Tetap"></option>
+            <option value="Lifestyle"></option>
+            <option value="Kebutuhan Tak Terduga"></option>
+            <option value="Zakat"></option>
+            <option value="Tabungan"></option>
+          </datalist>
+        </div>
+
+        <div class="form-group">
+          <label>Total Anggaran (Rp)</label>
+          <input type="number" id="budgetTotal" class="input-control" min="0" step="1" placeholder="2000000" required />
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-ghost" onclick="closeModal('budgetModal')">Batal</button>
+          <button type="submit" id="btnSaveBudget" class="btn-primary">Simpan Alokasi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
