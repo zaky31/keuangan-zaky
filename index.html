@@ -19,7 +19,7 @@
       <p>Masukkan PIN akses untuk memuat data dari Spreadsheet</p>
       <form id="pinForm">
         <input type="password" id="pinInput" inputmode="numeric" maxlength="10" placeholder="••••••" required />
-        <button type="submit" class="btn-primary w-full">Buka Dashboard</button>
+        <button type="submit" id="btnPinSubmit" class="btn-primary w-full">Buka Dashboard</button>
       </form>
       <p id="pinError" class="error-text hidden">PIN salah atau gagal terhubung ke server.</p>
     </div>
@@ -45,7 +45,7 @@
           <span class="nav-icon">📒</span> Buku Kas (CRUD)
         </button>
         <button class="nav-item" data-view="budget">
-          <span class="nav-icon"> envelopes</span> Atur Alokasi Budget
+          <span class="nav-icon">🎯</span> Atur Alokasi Budget
         </button>
       </nav>
 
@@ -132,12 +132,12 @@
       <section id="view-transaksi" class="view-section">
         <div class="card">
           <div class="filter-bar">
-            <input type="text" id="searchTrx" class="input-control" placeholder="Cari kebutuhan (misal: bensin, listrik)..." />
+            <input type="text" id="searchTrx" class="input-control" placeholder="Cari kebutuhan atau ID (misal: TRX_001, bensin)..." />
             <select id="filterArus" class="input-control">
               <option value="ALL">Semua Arus</option>
-              <option value="Debit">Debit (Keluar)</option>
-              <option value="Kredit">Kredit (Masuk)</option>
-              <option value="Mutasi">Mutasi</option>
+              <option value="debit">Debit (Keluar)</option>
+              <option value="kredit">Kredit (Masuk)</option>
+              <option value="mutasi">Mutasi</option>
             </select>
             <select id="filterAlokasi" class="input-control">
               <option value="ALL">Semua Pos Alokasi</option>
@@ -149,6 +149,7 @@
             <table class="data-table">
               <thead>
                 <tr>
+                  <th>ID</th>
                   <th>Tanggal</th>
                   <th>Kebutuhan</th>
                   <th>Pos Alokasi</th>
@@ -182,6 +183,7 @@
             <table class="data-table">
               <thead>
                 <tr>
+                  <th>ID</th>
                   <th>Pos Alokasi</th>
                   <th>Jenis Pos</th>
                   <th class="text-right">Anggaran</th>
@@ -228,9 +230,9 @@
           <div class="form-group">
             <label>Jenis Arus</label>
             <select id="trxArus" class="input-control" required>
-              <option value="Debit">Debit (Pengeluaran)</option>
-              <option value="Kredit">Kredit (Pemasukan)</option>
-              <option value="Mutasi">Mutasi Saldo</option>
+              <option value="debit">Debit (Pengeluaran)</option>
+              <option value="kredit">Kredit (Pemasukan)</option>
+              <option value="mutasi">Mutasi Saldo</option>
             </select>
           </div>
           <div class="form-group">
@@ -320,6 +322,17 @@
           <button type="submit" id="btnSaveBudget" class="btn-primary">Simpan Alokasi</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- BOX DIALOG INFORMASI STATUS CRUD (MEMPROSES / BERHASIL / GAGAL) -->
+  <div id="statusDialog" class="modal-backdrop status-backdrop hidden">
+    <div class="status-dialog-box">
+      <div id="statusSpinner" class="spinner"></div>
+      <div id="statusIcon" class="status-icon hidden">✓</div>
+      <h3 id="statusDialogTitle">Memproses Data...</h3>
+      <p id="statusDialogMsg" class="muted-text">Mohon tunggu, sedang menyinkronkan dengan Spreadsheet.</p>
+      <button type="button" id="btnStatusOk" class="btn-primary w-full hidden" onclick="closeStatusDialog()">OK</button>
     </div>
   </div>
 
