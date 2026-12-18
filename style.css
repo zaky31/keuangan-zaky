@@ -28,7 +28,7 @@ body {
 .text-red { color: var(--red); }
 .text-right { text-align: right; }
 .text-center { text-align: center; }
-.muted-text { color: var(--muted); font-size: 0.82rem; }
+.muted-text { color: var(--muted); font-size: 0.84rem; }
 
 /* PIN Overlay */
 .pin-overlay {
@@ -146,6 +146,7 @@ body {
   cursor: pointer;
 }
 .btn-primary:hover { background: var(--navy-light); }
+.btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
 .btn-outline {
   background: transparent;
   border: 1px solid var(--border);
@@ -245,11 +246,21 @@ body {
   text-align: left;
 }
 .data-table th { color: var(--muted); font-weight: 600; font-size: 0.8rem; }
+.id-tag {
+  font-family: monospace;
+  font-size: 0.78rem;
+  background: #f1f5f9;
+  color: var(--navy);
+  padding: 0.15rem 0.45rem;
+  border-radius: 5px;
+  font-weight: 600;
+}
 .badge {
   padding: 0.2rem 0.55rem;
   border-radius: 6px;
   font-size: 0.75rem;
   font-weight: 600;
+  text-transform: capitalize;
 }
 .badge-debit { background: var(--red-bg); color: var(--red); }
 .badge-kredit { background: var(--green-bg); color: var(--green); }
@@ -269,7 +280,7 @@ body {
 .view-section { display: none; }
 .view-section.active { display: block; }
 
-/* Modal */
+/* Modal Form */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -294,6 +305,43 @@ body {
 .form-group { display: flex; flex-direction: column; gap: 0.35rem; }
 .form-group label { font-size: 0.82rem; font-weight: 600; color: var(--text); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.5rem; }
+
+/* Box Dialog Status CRUD */
+.status-backdrop { z-index: 100; }
+.status-dialog-box {
+  background: #fff;
+  border-radius: 14px;
+  width: 100%;
+  max-width: 340px;
+  padding: 1.75rem 1.5rem;
+  text-align: center;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+.status-dialog-box h3 { font-size: 1.1rem; color: var(--navy); }
+.spinner {
+  width: 44px; height: 44px;
+  border: 4px solid #e2e8f0;
+  border-top-color: var(--navy);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.status-icon {
+  width: 48px; height: 48px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+.status-icon.success { background: var(--green-bg); color: var(--green); }
+.status-icon.error { background: var(--red-bg); color: var(--red); }
 
 /* Responsive: iPad / Tablet (641px - 1024px) */
 .mobile-only { display: none; }
